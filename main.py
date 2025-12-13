@@ -167,7 +167,7 @@ def main(start_training_init_model, use_aug_only):
 
 if __name__ == "__main__":
 
-    # main(start_training_init_model=True, use_aug_only=False)
+    main(start_training_init_model=True, use_aug_only=False)
     
     main(start_training_init_model=False, use_aug_only=False)
     
