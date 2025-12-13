@@ -30,7 +30,16 @@ DistilBERT-base-uncased has only 66 million parameters, whereas baseline models 
 
 **Reference Paper:** Sentiment Analysis in the Era of Large Language Models: A Reality Check  
 **URL:** https://aclanthology.org/2024.findings-naacl.246.pdf  
-**Baseline Results:** See [Baseline](../baseline.png)
+**Baseline Results:** 
+| Model | Parameters | Accuracy |
+|-------|-----------|----------|
+| Random Baseline | - | 52.40% |
+| Majority Baseline | - | 46.80% |
+| Flan-T5 | 11B | 86.60% |
+| **Flan-UL2** | **20B** | **97.40%** |
+| text-003 | 175B | 90.60% |
+| ChatGPT | N/A | 94.20% |
+| T5-large (SLM) | 770M | 93.93% |
 
 ## Experimental Setup
 
