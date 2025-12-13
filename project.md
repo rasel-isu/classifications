@@ -1,5 +1,4 @@
-# LLM-Augmented Training for Small Models
-
+# LLM-Augmented Training for Resource Efficient Sentiment Classification
 ## Abstract
 
 **Problem:** Large Language Models (LLMs) are resource-intensive during inference.
@@ -25,13 +24,13 @@ DistilBERT-base-uncased has only 66 million parameters, whereas baseline models 
 3. **Identify Failures:** Find incorrectly predicted samples from the training set
 4. **Data Augmentation:** Generate 10 augmented sentences with labels for each incorrectly predicted sample using an LLM
 5. **Stage 2 - Refined Training:** Load the initially trained model and train it by mixing the original training set with augmented sentences and labels using early stopping (patience = 3)
-6. **Evaluation:** Generate classification report to evaluate the results using the final model
+6. **Evaluation:** Generate classif../ication report to evaluate the results using the final model
 
 ## Comparison with State-of-the-Art Research
 
 **Reference Paper:** Sentiment Analysis in the Era of Large Language Models: A Reality Check  
 **URL:** https://aclanthology.org/2024.findings-naacl.246.pdf  
-**Baseline Results:** See [baseline.png](baseline.png)
+**Baseline Results:** See [Baseline](../baseline.png)
 
 ## Experimental Setup
 
