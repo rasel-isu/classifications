@@ -1,147 +1,127 @@
-import json
+"""
+Utility functions for saving models and plotting results
+"""
+
 import os
-import pandas as pd
 import torch
-from torch.utils.data import Dataset, DataLoader
-from sklearn.metrics import accuracy_score, classification_report
-from tqdm import tqdm
+import matplotlib.pyplot as plt
+import numpy as np
 
-class CSVDataLoader:
 
-    def __init__(self, data_path):
-        self.data_path = data_path
-
-    def load_data(self):
-        df = pd.read_csv(self.data_path)
-        return df
+def save_model(model, tokenizer, save_path):
+    """
+    Save model and tokenizer
     
-def merge_attentions():
-    dir_output = 'OUTPUT/'
-    model_dirs = os.listdir(f'{dir_output}/')
-    words_and_attentions_file = 'words_and_attentions.json'
-    attentions = {}
-    for model_dir in model_dirs:
-        if os.path.isdir(f'{dir_output}/{model_dir}'):
-            if not os.path.exists(f'{dir_output}{model_dir}/{words_and_attentions_file}'):
-                print(f'{dir_output}{model_dir}/{words_and_attentions_file} : not found')
-                continue
-            with open(f'{dir_output}{model_dir}/{words_and_attentions_file}', 'r') as f:
-                words_and_attentions = json.load(f)
-            attention = {}
-            for epoch_and_batch in words_and_attentions:
-                for d in epoch_and_batch:
-                    if 'epoch_20' in d:
-                        att = epoch_and_batch[d] 
-                        for k in att:
-                            if k not in attention:
-                                attention[k] = [att[k]]
-                            else:
-                                attention[k].append(att[k])
-            attentions[model_dir.replace('_', '/')] = attention
-
-    with open('OUTPUT/attentions.json', 'w') as f:
-        json.dump(attentions, f, indent=2)
-
-
-
-def get_word_attention(outputs, input_ids, tokenizer):
-    attentions = outputs["attentions"]
-    last_layer_attention = attentions[-1]  # Last layer's attention
-    cls_attention = last_layer_attention[0, :, 0, :] 
-    cls_attention_mean = cls_attention.mean(dim=0)  # Shape: (seq_len,)
-    tokens = input_ids[0].cpu().numpy()
-    words, word_attention = aggregate_attention(tokens, cls_attention_mean.detach().cpu().numpy(), tokenizer)
-    word_attention = [float(x) for x in word_attention]
-    d  = {}
-    for  word, attention in zip(words, word_attention):
-        d[word] = attention
-    return d
+    Args:
+        model: Model to save
+        tokenizer: Tokenizer to save
+        save_path: Path to save the model
+    """
+    os.makedirs(save_path, exist_ok=True)
     
-def aggregate_attention(input_ids, attention_scores, tokenizer):
-    tokens = tokenizer.convert_ids_to_tokens(input_ids)
-    words = []
-    word_attention = []
-    word_attention_sum = 0.0
-    word_parts_count = 0
-
-    for token, attention in zip(tokens, attention_scores):
-        if not token.startswith("##"):  # Not a subword
-            if word_parts_count > 0:  # Process the previous word
-                word_attention.append(word_attention_sum / word_parts_count)
-            words.append(token)
-            word_attention_sum = attention
-            word_parts_count = 1
-        else:  # Subword token
-            word_attention_sum += attention
-            word_parts_count += 1
-
-    if word_parts_count > 0:  # Process the last word
-        word_attention.append(word_attention_sum / word_parts_count)
-
-    return words, word_attention
-
-class TextDataset(Dataset):
-    def __init__(self, texts, labels, tokenizer, max_len=128):
-        self.texts = texts
-        self.labels = labels
-        self.tokenizer = tokenizer
-        self.max_len = max_len
-
-    def __len__(self):
-        return len(self.texts)
-
-    def __getitem__(self, idx):
-        text = self.texts[idx]
-        label = self.labels[idx]
-        encodings = self.tokenizer(text, truncation=True, padding="max_length", max_length=self.max_len, return_tensors="pt")
-        return {
-            "input_ids": encodings["input_ids"].squeeze(0),
-            "attention_mask": encodings["attention_mask"].squeeze(0),
-            "label": torch.tensor(label, dtype=torch.long)
-        }
+    # Save model state
+    model_path = os.path.join(save_path, 'model.pt')
+    torch.save(model.state_dict(), model_path)
     
+    # Save tokenizer
+    tokenizer.save_pretrained(save_path)
+    
+    print(f"Model saved to: {save_path}")
 
-def data_from_loader(train_texts, train_labels, val_texts, val_labels, tokenizer, model):
-    train_dataset = TextDataset(train_texts, train_labels, tokenizer)
-    val_dataset = TextDataset(val_texts, val_labels, tokenizer)
 
-    train_loader = DataLoader(train_dataset, batch_size=32, shuffle=False)
-    val_loader = DataLoader(val_dataset, batch_size=32, shuffle=False)
+def load_model(model, save_path, device):
+    """
+    Load saved model
+    
+    Args:
+        model: Model architecture
+        save_path: Path to load the model from
+        device: Device to load the model to
+        
+    Returns:
+        model: Loaded model
+    """
+    model_path = os.path.join(save_path, 'model.pt')
+    model.load_state_dict(torch.load(model_path, map_location=device))
+    print(f"Model loaded from: {save_path}")
+    return model
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=2e-5)
-    loss_fn = torch.nn.CrossEntropyLoss()
-    return train_loader, val_loader, optimizer, loss_fn
 
-def ids_mask_label(batch, device):
-    input_ids = batch["input_ids"].to(device)
-    attention_mask = batch["attention_mask"].to(device)
-    labels = batch["label"].to(device)
-    return input_ids, attention_mask, labels
+def plot_training_history(train_losses, test_losses, train_accs, test_accs, save_path):
+    """
+    Plot and save training history
+    
+    Args:
+        train_losses: List of training losses
+        test_losses: List of test losses
+        train_accs: List of training accuracies
+        test_accs: List of test accuracies
+        save_path: Path to save the plot
+    """
+    os.makedirs(save_path, exist_ok=True)
+    
+    epochs = range(1, len(train_losses) + 1)
+    
+    # Create figure with two subplots
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 5))
+    
+    # Plot losses
+    ax1.plot(epochs, train_losses, 'b-o', label='Training Loss', linewidth=2, markersize=8)
+    ax1.plot(epochs, test_losses, 'r-s', label='Test Loss', linewidth=2, markersize=8)
+    ax1.set_title('Model Loss Over Epochs', fontsize=14, fontweight='bold')
+    ax1.set_xlabel('Epoch', fontsize=12)
+    ax1.set_ylabel('Loss', fontsize=12)
+    ax1.legend(fontsize=11)
+    ax1.grid(True, alpha=0.3)
+    ax1.set_xticks(epochs)
+    
+    # Plot accuracies
+    ax2.plot(epochs, train_accs, 'b-o', label='Training Accuracy', linewidth=2, markersize=8)
+    ax2.plot(epochs, test_accs, 'r-s', label='Test Accuracy', linewidth=2, markersize=8)
+    ax2.set_title('Model Accuracy Over Epochs', fontsize=14, fontweight='bold')
+    ax2.set_xlabel('Epoch', fontsize=12)
+    ax2.set_ylabel('Accuracy', fontsize=12)
+    ax2.legend(fontsize=11)
+    ax2.grid(True, alpha=0.3)
+    ax2.set_xticks(epochs)
+    ax2.set_ylim([0, 1])
+    
+    plt.tight_layout()
+    
+    # Save plot
+    plot_file = os.path.join(save_path, 'training_history.png')
+    plt.savefig(plot_file, dpi=300, bbox_inches='tight')
+    print(f"Training history plot saved to: {plot_file}")
+    
+    plt.close()
 
-def evaluate_step(model, data_loader, device):
-    model.eval()
-    total_loss = 0
-    val_preds = []
-    val_labels = []
-    with torch.no_grad():
-        for batch in tqdm(data_loader, desc="Validation"):
-            input_ids = batch["input_ids"].to(device)
-            attention_mask = batch["attention_mask"].to(device)
-            labels = batch["label"].to(device)
-            outputs = model(input_ids, attention_mask=attention_mask, labels=labels)
-            loss = outputs["loss"]
-            total_loss += loss.item()
 
-            logits = outputs["logits"]
-            preds = torch.argmax(logits, dim=1)
-            val_preds.extend(preds.cpu().numpy())
-            val_labels.extend(labels.cpu().numpy())
+def set_seed(seed):
+    """
+    Set random seed for reproducibility
+    
+    Args:
+        seed: Random seed value
+    """
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    np.random.seed(seed)
+    import random
+    random.seed(seed)
+    
+    # For deterministic behavior (may impact performance)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
 
-    val_acc = accuracy_score(val_labels, val_preds)
-    val_loss = total_loss / len(data_loader) 
-    print(f"Accuracy: {val_acc}")
-    # print(f"Loss : {val_loss}")
-    report = classification_report(val_labels, val_preds, output_dict=True)
-    # print(report)
-    return val_acc, val_loss, report
 
+def count_parameters(model):
+    """
+    Count trainable parameters in model
+    
+    Args:
+        model: PyTorch model
+        
+    Returns:
+        Number of trainable parameters
+    """
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
